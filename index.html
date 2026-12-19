@@ -321,6 +321,13 @@ footer strong{color:#334155}
 
 
 
+.seed-detail{margin-top:16px;border-top:1px solid #c8d6df;padding-top:12px}
+.seed-detail summary,.seed-detail a{color:#0f766e;font-weight:700;font-size:14px;cursor:pointer}
+.seed-detail summary{padding:6px 0}
+.seed-detail .cap{flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.seed-detail .caption{max-width:68ch}
+.seed-detail a{white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+
 </style></head>
 <body>
 <header>
@@ -430,7 +437,11 @@ footer strong{color:#334155}
 <section id="results" role="tabpanel" hidden>
 <div class="intro"><div><div class="eyebrow">04 &nbsp; / &nbsp; Board evidence</div><h2>How many made the deadline?</h2></div><p>The same five seeds were used at both stall lengths. Counts are pooled within each condition. The dots pair each policy with FIFO16 on the same trace.</p></div>
 <article class="card"><div class="cap"><h3>Primary measurements</h3><div class="pair" id="resultSwitch"><button data-stall="82">82 µs</button><button data-stall="96">96 µs</button></div></div>
-<div class="scroll"><table id="primaryTable"></table></div><p class="caption" id="resultNote"></p></article>
+<div class="scroll"><table id="primaryTable"></table></div><p class="caption" id="resultNote"></p>
+<details class="seed-detail"><summary>Inspect five paired workloads and export CSV</summary>
+<p class="caption">On-time deliveries out of 924 eligible offers per workload. The last column isolates what extra capacity adds over EDF16. Both stall lengths reuse the same five seeds.</p>
+<div class="scroll"><table id="seedPairs"></table></div>
+<div class="cap"><p id="pairInfo" class="caption" aria-live="polite"></p><a id="pairCSV" download>Export counts ↓</a></div></details></article>
 <div class="grid" id="charts"></div>
 <aside><div><strong>Why do gains collapse at 8 µs?</strong><p>Of 1,163 urgent messages, 1,142 were already late when offered. Each of the three 16-entry queues delivered just 11 urgent messages at 82 µs and nine at 96 µs. A faster sorter cannot recover time spent upstream.</p></div><button class="jump" data-go="lab" id="go8">Try 8 µs →</button></aside>
 </section>
@@ -466,6 +477,7 @@ let active='bridge',playing=false,running=false,mode='copy',simTimer=0,frame=0,h
 $('#tabs').innerHTML=ids.map((n,i)=>`<button role="tab" id="tab-${n}" aria-controls="${n}"><span>0${i+1}</span>${labels[i]}</button>`).join('');
 function openTab(n,scroll=true){
   active=n;
+  if(scroll) syncAddress();
   ids.forEach(id=>{
     const yes=n===id,b=$('#tab-'+id);
     b.setAttribute('aria-selected',yes);b.tabIndex=yes?0:-1;
@@ -723,12 +735,24 @@ function curves(type){
  return card(urgent?'Fig. 3B':'Fig. 3A',urgent?'Urgent deadlines':'Receiver stalls',b,'Teal circles show Banked. Amber triangles show EDF16. '+(urgent?'Dashed lines denote 82 µs stalls and solid lines denote 96 µs stalls.':'All three 16-entry policies tie through the 70 µs test point. FIFO32 was excluded from this board sweep.'));
 }
 function showResults(s){
- resultStall=s;pressed('#resultSwitch button','stall',s);
+ resultStall=s;
+ const pairedCounts=board(0,s).map((base,i)=>{
+   const counts=N.map((_,j)=>{const r=board(j,s)[i];if(r[1]!==base[1]||r[4]+r[5]+r[6]!==924)throw Error('Pair mismatch');return r[4]});
+   return [base[1],...counts,counts[3]-counts[2]];
+ });
+ table('seedPairs',['Seed',...N,'FIFO32 − EDF16'],pairedCounts);
+ const extra=pairedCounts.map(r=>r[5]);
+ $('#pairInfo').textContent=s+' µs · FIFO32 minus EDF16 ranges from '+Math.min(...extra)+' to '+Math.max(...extra)+' deliveries.';
+ const csv=[['seed','stall_us','eligible',...N,'FIFO32_minus_EDF16'],...pairedCounts.map(([id,...r])=>[id,s,924,...r])];
+ const link=$('#pairCSV');
+ link.download='fpga-queues-'+s+'us.csv';
+ link.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv.map(r=>r.join(',')).join('\r\n')+'\r\n');
+ pressed('#resultSwitch button','stall',s);
  table('primaryTable',['Queue','Delivered','Rate','Expired','Overflow','Gain (pp)'],N.map((n,j)=>[qname(j),fmt(total(j,s)),perc(total(j,s)*100/4620)+'%',fmt(total(j,s,0,5)),fmt(total(j,s,0,6)),delta(gain(j,s))]));
  $('#resultNote').textContent='Table II · '+s+' µs stall per 172 µs. Each row accounts for 4,620 eligible offers. FIFO32 meets the individual opportunity bound of '+fmt(total(3,s))+'.';
  $('#charts').innerHTML=paired()+curves('depth')+curves('stall')+curves('urgent');
 }
-all('#resultSwitch button').forEach(b=>b.onclick=()=>showResults(+b.dataset.stall));
+all('#resultSwitch button').forEach(b=>b.onclick=()=>{showResults(+b.dataset.stall);syncAddress()});
 const choices=[['cap','Is depth fixed?','Extra depth is available','Exactly 16 entries'],['drain','Can the receiver drain at the fabric rate?','Yes, one item per ready clock','No, service is rate limited'],['logic','How much logic can you spare?','Prefer a smaller design','Prioritize timely delivery']];
 $('#chooser').innerHTML=choices.map(([key,title,a,b])=>'<fieldset><legend>'+title+'</legend>'+[a,b].map((s,i)=>'<label><input type="radio" name="'+key+'" value="'+i+'" '+(i?'':'checked')+'>'+s+'</label>').join('')+'</fieldset>').join('');
 function recommend(){
@@ -756,8 +780,17 @@ function animate(t){
  requestAnimationFrame(animate)
 }
 document.addEventListener('visibilitychange',()=>{prev=0;setRunning(!document.hidden&&active==='bridge'&&bridgeAuto);setPlaying(!document.hidden&&active==='lab'&&labAuto)});
-initDemo();setRunning(!motion);updateLab();memory(32);showResults(96);recommend();openTab(ids.includes(location.hash.slice(1))?location.hash.slice(1):'bridge',false);
-window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(ids.includes(id))openTab(id)});
+function syncAddress(){
+ const hash='#'+(active==='results'?'results-'+resultStall:active);
+ if(location.hash!==hash && ['http:','https:','file:'].includes(location.protocol))history.replaceState(null,'',hash);
+}
+function routePanel(scroll){
+ const id=location.hash.slice(1);
+ if(/^results-(82|96)$/.test(id)){showResults(Number(id.slice(8)));openTab('results',scroll)}
+ else if(ids.includes(id)||!scroll)openTab(ids.includes(id)?id:'bridge',scroll);
+}
+initDemo();setRunning(!motion);updateLab();memory(32);showResults(96);recommend();routePanel(false);
+window.addEventListener('hashchange',()=>routePanel(true));
 requestAnimationFrame(animate);
 
 </script></body></html>

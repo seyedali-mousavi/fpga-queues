@@ -11,11 +11,17 @@ When an FPGA receiver stalls, is it better to sort pending results or make the q
 
 *Cycle-model replay of captured offers. Blue cells are normal, red cells are urgent, and striped cells have expired behind a queue head. [Change the stall or advance one step at a time](https://seyedali-mousavi.github.io/fpga-queues/#lab).*
 
+## Check the measurements
+
+Open the [82 µs comparison](https://seyedali-mousavi.github.io/fpga-queues/#results-82) or [96 µs comparison](https://seyedali-mousavi.github.io/fpga-queues/#results-96). Expand **Inspect five paired workloads** to export the counts for all four queues. Each workload contributes 924 eligible offers. The two conditions reuse the same seeds.
+
+All 40 primary rows come directly from board runs. Across the [full archive](data/observations.csv), the source column distinguishes 250 board rows from 90 rows backed by XSim–board equality certificates. The [pair checker](tests/pairs.py) reconstructs the primary table with only the Python standard library.
+
 ## Explore the experiments
 
 | Question | Implementation | Evidence |
 |---|---|---|
-| Which results make the deadline? | [Cycle replay](replay.py) · [Interactive implementation](index.html) | [340 board observations](data/observations.csv) · [Input traces](data/traces.json) |
+| Which results make the deadline? | [Cycle replay](replay.py) · [Interactive implementation](index.html) | [340 archived observations](data/observations.csv) · [Input traces](data/traces.json) |
 | What changes at equal depth? | [FIFO16](rtl/FIFO16.sv) · [Banked](rtl/Banked.sv) · [EDF16](rtl/EDF16.sv) | [Service-order control](service_control.py) |
 | What does doubling depth cost? | [FIFO32](rtl/FIFO32.sv) · [Vivado routing](rtl/route.tcl) | [Depth sweep](data/depth.csv) · [Hardware costs](data/routes.json) |
 | Can I check the implementation? | [SystemVerilog testbench](tests/transport_tb.sv) · [RTL verification](tests/verify_rtl.py) | [Browser model checks](tests/check_page.cjs) |
