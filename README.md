@@ -1,8 +1,30 @@
-# Deadline-aware output queues on FPGA
+# Deadline-Aware Output Queues for State-Preserving Recurrent Inference on FPGA
 
-[Open the interactive replay](https://seyedali-mousavi.github.io/fpga-queues/) or save `index.html` and open it offline. No build step or external resources are required.
+**Seyed Ali Mousavi · Majid Badieirostami**
+School of Electrical and Computer Engineering, College of Engineering, University of Tehran
 
-This repository isolates the **output transport** in *Deadline-Aware Output Queues for State-Preserving Recurrent Inference on FPGA*. Five synthetic traces drive four policies. A producer offers results without waiting for the sink. Each offer is delivered, expires, or is refused when full.
+[**Launch the interactive replay ↗**](https://seyedali-mousavi.github.io/fpga-queues/#lab) · [Architecture](https://seyedali-mousavi.github.io/fpga-queues/) · [Board results](https://seyedali-mousavi.github.io/fpga-queues/#results) · [Design guide](https://seyedali-mousavi.github.io/fpga-queues/#guide) · [Offline HTML](index.html)
+
+When an FPGA receiver stalls, is it better to sort pending results or make the queue deeper? At a 96 µs stall, **EDF16 delivered 350 more results on time than FIFO16** across five synthetic workloads. With room for 32 entries, an ordinary FIFO delivered **447 more** than FIFO16 and reached the trace-specific upper bound.
+
+[![Animated cycle replay showing the same burst entering FIFO16, two banks, EDF16 and FIFO32](media/replay.gif)](https://seyedali-mousavi.github.io/fpga-queues/#lab)
+
+*Cycle-model replay of captured offers. Blue cells are normal, red cells are urgent, and striped cells have expired behind a queue head. [Change the stall or advance one step at a time](https://seyedali-mousavi.github.io/fpga-queues/#lab).*
+
+## Explore the experiments
+
+| Question | Implementation | Evidence |
+|---|---|---|
+| Which results make the deadline? | [Cycle replay](replay.py) · [Interactive implementation](index.html) | [340 board observations](data/observations.csv) · [Input traces](data/traces.json) |
+| What changes at equal depth? | [FIFO16](rtl/FIFO16.sv) · [Banked](rtl/Banked.sv) · [EDF16](rtl/EDF16.sv) | [Service-order control](service_control.py) |
+| What does doubling depth cost? | [FIFO32](rtl/FIFO32.sv) · [Vivado routing](rtl/route.tcl) | [Depth sweep](data/depth.csv) · [Hardware costs](data/routes.json) |
+| Can I check the implementation? | [SystemVerilog testbench](tests/transport_tb.sv) · [RTL verification](tests/verify_rtl.py) | [Browser model checks](tests/check_page.cjs) |
+
+## How state survives a stall
+
+Each accepted sample updates recurrent state before a copy of the result enters the output queue. The receiver can delay or lose a copy without changing the state trajectory for the same accepted inputs.
+
+[![The recurrent update commits before the one-way output path to the queue and receiver](media/architecture.png)](https://seyedali-mousavi.github.io/fpga-queues/#bridge)
 
 ## What the board measured
 
@@ -16,6 +38,16 @@ Each row aggregates five runs of 924 eligible offers on a Zynq-7010, clocked at 
 | FIFO32 | 4,198 | 3,949 | 130 | 209 |
 
 At fixed capacity, the two banks and EDF increased timely delivery. With more logical storage, FIFO32 delivered every individually feasible result on these traces. Its twofold capacity used five more LUTs in the independently routed queue and one more LUT in the complete implementation. The full-design difference is specific to those routes.
+
+[![Delivery gains by seed, FIFO depth sweep, receiver stall lengths and urgent deadlines](media/charts.png)](https://seyedali-mousavi.github.io/fpga-queues/#results)
+
+The upper-right panel models FIFO depth. The remaining panels use paired board measurements. [Inspect the 96 µs table](media/board.png) or [switch between both measured stalls](https://seyedali-mousavi.github.io/fpga-queues/#results).
+
+## Why another 16 entries fit
+
+Both FIFO implementations mapped to 56 memory LUTs on this build. The deeper queue uses more of the address range already available. [Explore the memory map](https://seyedali-mousavi.github.io/fpga-queues/#hardware).
+
+[![FIFO32 record layout and post-route cost on Zynq-7010](media/memory.png)](https://seyedali-mousavi.github.io/fpga-queues/#hardware)
 
 ## Reproduce the transport results
 
